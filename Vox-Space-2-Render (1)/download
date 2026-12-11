@@ -1,0 +1,7 @@
+__pycache__/
+.env
+*.pyc
+
+vox-state.sqlite3*
+.env
+__pycache__/

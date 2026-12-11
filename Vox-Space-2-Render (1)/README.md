@@ -1,32 +1,52 @@
-# Vox Space 2.0 — prywatny komunikator
+# Vox Space 3.0 — prywatny komunikator
 
-Prototyp do rozmów z zaproszonymi znajomymi. Nie jest publiczną platformą ani gotowym produktem do masowego użytku. Interfejs po polsku, responsywny, dwa motywy. Nie wymaga instalacji aplikacji przez znajomych.
+Aktualizacja Vox 2.0 dla jednej małej, zamkniętej grupy. Nie jest to produkcyjny Discord. Własne serwery to oddzielne przestrzenie w jednym backendzie. Nie ma publicznego katalogu, kont z hasłami ani własnych emoji. Zachowano profile GIF/MP4/WebM, wiadomości, reakcje, edycję, usuwanie i zgłoszenia.
 
-## Render Free — uruchomienie przez internet
+## Aktualizacja istniejącej usługi Render
 
-1. Rozpakuj ZIP. Zawartość folderu (server.py, render.yaml, static, README.md) prześlij do nowego **prywatnego** repozytorium na GitHub. Nie umieszczaj w repozytorium żadnych sekretów. Jeśli nie możesz samodzielnie założyć konta zgodnie z regulaminem usług, skorzystaj z pomocy rodzica/opiekuna.
-2. Zaloguj się na https://dashboard.render.com/ i wybierz **New → Blueprint**, połącz repozytorium i wybierz utworzenie usług z `render.yaml`. Sprawdź, czy plan usługi to **Free**. Nie wybieraj płatnych dodatków. Alternatywnie wybierz New → Web Service, połącz repozytorium i ustaw Runtime Python, Build Command `python -m py_compile server.py`, Start Command `python server.py`, Instance Type Free, Health Check Path `/health`. W Environment dodaj `VOX_INVITE` i `VOX_ADMIN` jako dwa różne, długie losowe sekrety (np. przez generator sekretów Render). Blueprint generuje je sam.
-3. Po udanym wdrożeniu otwórz przydzielony adres HTTPS `*.onrender.com`. W ustawieniach usługi w Render → Environment sprawdź wartości VOX_INVITE (kod zaproszenia) i VOX_ADMIN (klucz administracyjny). Nie wysyłaj klucza administracyjnego nikomu. Podaj na stronie Vox nick i kod zaproszenia; jeśli jesteś właścicielem, rozwiń pole administratora i podaj też jego klucz.
-4. W Vox kliknij ↗ przy nazwie serwera, aby skopiować prywatny link zaproszenia. Wyślij go wyłącznie znajomemu, którego znasz. Znajomy wpisuje swój nick i dołącza. Obaj korzystacie z tego samego adresu HTTPS.
+1. Rozpakuj ZIP. Na GitHub wejdź do istniejącego folderu `Vox-Space-2-Render (1)` w swoim repozytorium. Wgraj **zawartość** ZIP-a do tego folderu, nadpisując stare `server.py`, `README.md`, `render.yaml` oraz zawartość `static/`. Sprawdź, czy obok `server.py` znajduje się `requirements.txt`, a wewnątrz `static` są `app.js`, `index.html`, `style.css` i nowy `voice-worklet.js`. Nie wrzucaj ZIP-a ani dodatkowego folderu. Zatwierdź (Commit changes).
+2. W Render → Settings → Build & Deploy pozostaw Root Directory puste, jeśli nazwa folderu ma spacje i nawiasy. Ustaw dokładnie:
+
+   Build Command:
+   ```sh
+   cd "Vox-Space-2-Render (1)" && pip install -r requirements.txt && python -m py_compile server.py
+   ```
+   Start Command:
+   ```sh
+   cd "Vox-Space-2-Render (1)" && python server.py
+   ```
+   Jeżeli pliki są bezpośrednio w głównym folderze repozytorium, użyj tych samych komend bez `cd ... &&`.
+3. W Environment zachowaj własne `VOX_INVITE` i `VOX_ADMIN`. Nie udostępniaj klucza admina. Opcjonalnie dodaj `PYTHON_VERSION=3.13.5` (zgodna wersja z psycopg). Health Check Path: `/health`. Pozostań przy Free.
+4. Zapisz ustawienia. Wykonaj Manual Deploy → Deploy latest commit. Sprawdź, czy pojawił się status Live i czy strona się otwiera. Po wdrożeniu odśwież stronę (Ctrl+F5) i zaloguj się ponownie. Poprzedni Vox 2.0 nie zapisywał danych na stałe, więc aktualizacja zaczyna z pustą historią i nowymi profilami. Sam adres `.onrender.com` pozostaje bez zmian.
+
+## Trwały zapis (opcjonalny, konieczny na Render Free)
+
+Domyślnie działa lokalna baza SQLite, której plik na Render Free zniknie po restarcie/usypianiu/redeployu. Ustaw zewnętrzną bazę **przed rozpoczęciem korzystania z wersji 3**, jeśli zależy Ci na historii. Przykład: Neon Free (https://neon.com/), z pomocą rodzica/opiekuna, jeżeli wymaga tego regulamin. Utwórz bazę, skopiuj jej connection string PostgreSQL z panelu Connect (preferuj `sslmode=require` lub mocniejsze ustawienie TLS dostawcy). W Render → Environment dodaj `DATABASE_URL` = pełny connection string. Nie dodawaj go do GitHuba, nie udostępniaj na screenach ani znajomym. Nie wybieraj płatnego planu. Sprawdź aktualne limity i warunki dostawcy. Zapisz i wdroż ponownie. Vox sam tworzy tabelę `vox3_state`. W menu Vox pojawi się „Zapis: baza zewnętrzna”. Przełączenie bazy z lokalnej na zewnętrzną nie migruje starych danych.
+
+Zachowywane są: wiadomości, profile, sesje, załączniki, role, blokady, zgłoszenia, zaproszenia prywatnych serwerów i kanały. Historia jest ograniczona do 150 najnowszych wiadomości na kanał, plików do 1,5 MB, łącznie 8 MB plików/profilowych. Dane są zapisywane jako skompresowany snapshot przy każdej zmianie (mała grupa, jeden proces). W dużej grupie może to wyczerpać limity transferu bazy i powodować opóźnienia. Nie jest to kopia zapasowa; korzystaj z narzędzi backupu dostawcy. Dane nie są szyfrowane end-to-end. W razie braku bazy na starcie aplikacja nie uruchomi się; nie czyści danych automatycznie.
+
+## Głos — nowa ścieżka
+
+Głos nie korzysta już z połączenia P2P WebRTC. AudioWorklet tworzy ramki PCM mono 16 kHz, wysyłane do serwera przez HTTPS, a rozmówcy odbierają je na bieżąco. Dzięki temu głos nie potrzebuje TURN. Ramki nie trafiają do bazy; są przechowywane krótkotrwale w pamięci, do około 2 sekund w aktywnej kolejce (nieużywane kolejki czyszczone okresowo). To nie jest połączenie end-to-end; host serwera technicznie może uzyskać dostęp do głosu. Limit 6 osób na kanał. Spodziewaj się większego opóźnienia i większego zużycia transferu niż w Discordzie. Darmowy serwer może nie wystarczyć przy wielu równoległych rozmowach.
+
+Wejdźcie w ten sam kanał głosowy, zezwólcie na mikrofon. Kliknijcie 🔊 w panelu głosowym, jeśli przeglądarka nie odtwarza dźwięku; sprawdźcie głośność suwaka, głośność karty w przeglądarce, ustawienia dźwięku Windows i czy przycisk mikrofonu nie jest czerwony/wyciszony. Użyjcie aktualnego Chrome/Edge/Firefox, słuchawek i adresu HTTPS. Sprawdźcie, czy panel pokazuje „Głos: połączono”. Nie trzeba wyłączać zabezpieczeń komputera. Jeśli dalej nie słychać, sprawdźcie logi i konsolę przeglądarki; nie przesyłajcie sekretów ani tokenów.
+
+## Ekran
+
+Na głosowym kliknij „Udostępnij ekran”, wybierz konkretne okno lub kartę (nie cały pulpit z prywatnymi danymi). Nie udostępniaj haseł, danych osobowych ani prywatnych rozmów. Zakończ przyciskiem „Zakończ ekran” lub w przeglądarce. Tylko osoby w tym samym kanale widzą obraz. Dźwięk udostępnianej aplikacji nie jest wysyłany. Obraz korzysta z WebRTC i może nie przejść między niektórymi sieciami. W razie potrzeby administrator może skonfigurować własną usługę TURN, ustawiając w Render `TURN_URL` (np. lista adresów od dostawcy oddzielona przecinkiem), `TURN_USERNAME`, `TURN_CREDENTIAL`. Dane połączenia TURN są dostępne zalogowanym uczestnikom; użyj dedykowanych, ograniczonych poświadczeń, nie głównego klucza dostawcy. Sprawdź koszty, limity i zasady dostawcy; TURN nie jest niezbędny dla głosu. Bez rzeczywistego testu nie ma gwarancji udostępniania ekranu przez internet.
+
+## Serwery, rangi, pliki, dźwięki
+
+- „＋ Nowy” tworzy zamknięty serwer. Jako właściciel skopiuj prywatny kod zaproszenia strzałką u góry. Znajomy najpierw dołącza do Voxa przez główny kod, następnie klika „Dołącz” przy serwerach i wprowadza osobny kod. Możesz zmienić kod zaproszenia. Maksymalnie 8 serwerów, 12 kanałów danego typu na serwer.
+- Kliknij ⋯ przy osobie → wpisz nazwę i wybierz kolor rangi. Pusta nazwa usuwa rangę. Rangi są wizualne, nie dają dodatkowych uprawnień. Tylko właściciel danego serwera (lub główny administrator na głównym serwerze) nadaje rangi i tworzy kanały. Administrator może usunąć dostęp konkretnej sesji; nie jest to niezawodny ban osoby bez kont z hasłami.
+- ＋ obok pola wiadomości dodaje zdjęcie PNG/JPEG/GIF/WebP, PDF lub TXT (maks. 1,5 MB). Nie wysyłaj prywatnych zdjęć ani danych. Nie pobieraj plików z nieznanego źródła. Załącznik ma kontrolę dostępu na serwerze. Usunięcie wiadomości usuwa nieużywany plik.
+- 🔔 w lewym pasku włącza dźwięki nowych wiadomości na aktualnym kanale. Działa przy otwartej stronie, nie są to systemowe push. Powiadomienia na ukrytej karcie oznaczane są w tytule.
+- Sesja jest zapamiętana w tej przeglądarce. Bez kont z hasłami nie ma możliwości odzyskania sesji po usunięciu danych strony lub wylogowaniu; może to oznaczać utratę dostępu do posiadanych prywatnych serwerów. Nie wylogowuj się bez potrzeby. Nie kopiuj tokenów sesji. Używaj wyłącznie z zaufanymi znajomymi; nie publikuj zaproszeń.
 
 ## Lokalnie
 
-W folderze z `server.py` uruchom `python server.py` (Windows: `py server.py`). Konsola poda adres http://localhost:8765, kod i klucz administratora. Nie wyłączaj zabezpieczeń Windows. Nie wystawiaj portów routera do Internetu. Do komunikacji poza domem użyj hostingu HTTPS.
+Python 3.10+; bez zewnętrznej bazy nie są potrzebne biblioteki dodatkowe. `python server.py` uruchamia serwer pod http://127.0.0.1:8765. W terminalu są losowe kody, chyba że podasz własne zmienne środowiskowe. Nie udostępniaj terminala z kluczami. Lokalny test SQLite nie oznacza trwałości na Render Free. Na publicznym hostingu HTTPS jest wymagane dla mikrofonu i przechwytywania ekranu. Nie otwieraj portów routera ani nie wyłączaj zabezpieczeń.
 
-## Funkcje
+## Testy i ograniczenia
 
-- Prywatny dostęp z kodem, tymczasowe sesje z losowym tokenem, wznowienie po odświeżeniu tej samej karty.
-- Kanały tekstowe i głosowe, status, nick i profilowe PNG/JPEG/GIF/WebP/MP4/WebM do 1,5 MB. Film profilowy zapętlony i wyciszony. Możliwość wyłączenia wyświetlania profilowych.
-- Wysyłanie, edycja, usuwanie własnych wiadomości; odpowiedzi, emoji, reakcje, wyszukiwanie w bieżącym kanale.
-- Administrator może dodawać kanały tekstowe, usuwać dowolne wiadomości i obsługiwać zgłoszenia. Użytkownik może blokować innych, co ukrywa ich wiadomości i uniemożliwia połączenia głosowe z nimi. Zgłoszenia widzi właściciel, nie są wysyłane do zewnętrznej służby moderacji.
-- Kanały głosowe WebRTC, mikrofon, wyciszenie i rozłączenie. STUN pomaga w połączeniach między sieciami; bez serwera TURN niektóre połączenia nie zadziałają. Nie nagrywa dźwięku. Połączenia P2P mogą ujawniać adres sieciowy rozmówcom. Nie zapraszaj obcych.
-
-## Ograniczenia i prywatność
-
-Render Free usypia usługę po około 15 minutach bez ruchu, wybudzenie może zająć około minuty. Limit planu darmowego jest opisany na https://render.com/docs/free. Wszystkie dane (wiadomości, profile, sesje, kanały i zgłoszenia) są przechowywane **tylko w RAM** i znikają po restarcie/uśpieniu. Sekrety ustawione w środowisku Render pozostają. Maksymalnie 30 sesji na uruchomienie, 150 wiadomości na kanał, 8 osób na kanał głosowy; brak trwałych kont, wiadomości prywatnych i szyfrowania end-to-end tekstu. Administrator może zobaczyć zgłoszoną treść; właściciel hostingu może mieć dostęp do danych. Media są dostępne przez trudne do odgadnięcia adresy, nie są zasobami z osobnym logowaniem — nie wysyłaj prywatnych danych ani zdjęć. Wideo profilowe nie jest wideorozmową. Kody udostępniaj tylko prywatnie, zmień je w Render, jeśli wyciekną (restart usunie aktualne sesje). Nie stosuj prototypu do publicznych serwerów lub wrażliwych rozmów.
-
-Źródła: https://render.com/docs/free, https://render.com/docs/web-services, https://render.com/docs/blueprint-spec
-
-Wylogowanie usuwa tymczasowy profil i zwalnia nick, ale zostawia dotychczasowe wiadomości. Zamknięcie karty nie jest wylogowaniem, lecz sesja może nie być dostępna po zamknięciu przeglądarki. Blokada dotyczy konkretnej sesji, nie jest trwałym banem. Nie zapraszaj osób, którym nie ufasz.
-
-Testy wykonane lokalnie: poprawność składni Python i JavaScript; API dla dwóch sesji — zaproszenie, wiadomość, edycja i usuwanie z kontrolą uprawnień, reakcja, profil i plik GIF, tworzenie kanału, zgłoszenie, blokowanie i sygnalizacja głosowa. Przeglądarka testowa nie mogła otworzyć lokalnego adresu z powodu ograniczeń środowiska; wygląd, odtwarzanie filmów, rzeczywiste audio i wdrożenie Render wymagają dalszej weryfikacji.
+Sprawdzono składnię Python i JavaScript, wymianę wiadomości i ramek audio przez API, uprawnienia do ról i oddzielnych przestrzeni, załącznik, sygnalizację WebRTC oraz odczyt danych z SQLite po restarcie. Próba testu Chromium została zablokowana przez politykę środowiska (ERR_BLOCKED_BY_ADMINISTRATOR). Nie przetestowano rzeczywistego mikrofonu, odtwarzania w przeglądarce, obrazu udostępnianego ekranu, zewnętrznego PostgreSQL ani wdrożenia na Render. Prototyp do małej grupy, bez audytu bezpieczeństwa.

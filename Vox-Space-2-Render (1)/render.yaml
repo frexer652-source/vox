@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: vox-space
+    runtime: python
+    plan: free
+    buildCommand: python -m py_compile server.py
+    startCommand: python server.py
+    healthCheckPath: /health
+    envVars:
+      - key: VOX_INVITE
+        generateValue: true
+      - key: VOX_ADMIN
+        generateValue: true
